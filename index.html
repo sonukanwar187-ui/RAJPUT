@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cricket Game</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap');
+
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(-45deg, #4a00e0, #8e2de2, #ff5c7c, #f1a300);
+            background-size: 400% 400%;
+            animation: gradient-animation 15s ease infinite;
+            color: #fff;
+            flex-direction: column;
+            text-align: center;
+        }
+
+        @keyframes gradient-animation {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        .game-container {
+            background-color: rgba(0, 0, 0, 0.4);
+            border-radius: 20px;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            max-width: 90%;
+            width: 500px;
+        }
+
+        h1 {
+            font-weight: 700;
+            margin-bottom: 20px;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+        }
+
+        canvas {
+            background-color: rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.2);
+            touch-action: none; /* Prevents default mobile zoom/pan */
+            width: 100%;
+            height: auto;
+            max-height: 400px;
+        }
+
+        .scoreboard {
+            display: flex;
+            justify-content: space-around;
+            width: 100%;
+            margin-top: 20px;
+            font-size: 1.5em;
+            font-weight: 700;
+        }
+
+        .score-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-width: 100px;
+        }
+
+        .score-value {
+            font-size: 2em;
+            color: #ffcc00;
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+        }
+
+        .buttons-container {
+            display: flex;
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        button {
+            background: linear-gradient(145deg, #ff9933, #e67300);
+            color: #fff;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 10px;
+            font-size: 1em;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 8px rgba(0, 0, 0, 0.3);
+        }
+
+        .message-box {
+            margin-top: 20px;
+            font-size: 1.2em;
+            min-height: 30px;
+            font-weight: 700;
+        }
+
+        /* Mobile-specific styles */
+        @media (max-width: 600px) {
+            .game-container {
+                padding: 15px;
+            }
+
+            h1 {
+                font-size: 1.5em;
+            }
+
+            .scoreboard {
+                font-size: 1.2em;
+            }
+
+            .score-value {
+                font-size: 1.8em;
+            }
+
+            .message-box {
+                font-size: 1em;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="game-container">
+        <h1>Simple Cricket Game</h1>
+        <div class="scoreboard">
+            <div class="score-item">
+                <div class="score-label">Player</div>
+                <div id="player-score" class="score-value">0</div>
+            </div>
+            <div class="score-item">
+                <div class="score-label">Computer</div>
+                <div id="computer-score" class="score-value">0</div>
+            </div>
+        </div>
+        <canvas id="gameCanvas" width="500" height="300"></canvas>
+        <div class="message-box" id="messageBox">Click or tap to swing the bat!</div>
+        <div class="buttons-container">
+            <button id="playAgainButton">Play Again</button>
+            <button id="resetScoreButton">Reset Score</button>
+        </div>
+    </div>
+
+    <script>
+        // Get canvas and context
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Get score and message elements
+        const playerScoreEl = document.getElementById('player-score');
+        const computerScoreEl = document.getElementById('computer-score');
+        const messageBox = document.getElementById('messageBox');
+        
+        // Get buttons
+        const playAgainBtn = document.getElementById('playAgainButton');
+        const resetScoreBtn = document.getElementById('resetScoreButton');
+
+        // Set initial canvas size and handle window resize
+        function resizeCanvas() {
+            canvas.width = canvas.parentElement.clientWidth;
+            canvas.height = canvas.width * 0.6; // Maintain aspect ratio
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // Game variables
+        let playerScore = 0;
+        let computerScore = 0;
+        let isGamePaused = true;
+        let batSwingState = 'ready'; // 'ready', 'swinging', 'recovering'
+        let batAngle = 0;
+
+        // Bat properties
+        const bat = {
+            width: 15,
+            height: 60,
+            x: canvas.width * 0.05,
+            y: (canvas.height / 2) - 30,
+            color: '#fff'
+        };
+
+        // Ball properties
+        const ball = {
+            radius: 8,
+            x: canvas.width * 0.95,
+            y: (canvas.height / 2),
+            dx: -2,
+            dy: 0,
+            speed: 2,
+            color: '#ffcc00'
+        };
+
+        // Function to draw the bat
+        function drawBat() {
+            ctx.save();
+            ctx.translate(bat.x, bat.y + bat.height / 2);
+            ctx.rotate(batAngle);
+            ctx.fillStyle = bat.color;
+            ctx.fillRect(0, -bat.height / 2, bat.width, bat.height);
+            ctx.restore();
+        }
+
+        // Function to draw the ball
+        function drawBall() {
+            ctx.beginPath();
+            ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+            ctx.fillStyle = ball.color;
+            ctx.fill();
+            ctx.closePath();
+        }
+
+        // Function to draw everything on the canvas
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height); // Clear the canvas
+            drawBat();
+            drawBall();
+        }
+
+        // Update function for game logic
+        function update() {
+            if (isGamePaused) {
+                return;
+            }
+
+            // Move the ball
+            ball.x += ball.dx;
+            ball.y += ball.dy;
+
+            // Check for collision with the bat
+            const batX_rotated = bat.x + Math.cos(batAngle) * (ball.y - (bat.y + bat.height / 2));
+            const batY_rotated = bat.y + bat.height / 2 + Math.sin(batAngle) * (ball.y - (bat.y + bat.height / 2));
+            
+            const batHitAreaX = bat.x;
+            const batHitAreaY = bat.y;
+            const batHitAreaWidth = bat.width + 10;
+            const batHitAreaHeight = bat.height;
+            
+            if (
+                batSwingState === 'swinging' &&
+                ball.x - ball.radius <= batHitAreaX + batHitAreaWidth &&
+                ball.x + ball.radius >= batHitAreaX &&
+                ball.y - ball.radius <= batHitAreaY + batHitAreaHeight &&
+                ball.y + ball.radius >= batHitAreaY
+            ) {
+                // Ball is hit! Change its direction and speed
+                ball.dx = -ball.dx;
+                ball.dy = (Math.random() - 0.5) * ball.speed; // Random vertical direction
+                playerScore++;
+                updateScore();
+                isGamePaused = true;
+                messageBox.textContent = "Hit! Nice shot!";
+            } else if (ball.x < 0) {
+                // Ball went past the bat, computer scores
+                computerScore++;
+                updateScore();
+                isGamePaused = true;
+                messageBox.textContent = "Out! Computer scores a point.";
+            }
+
+            // Check if the ball is out of bounds on the top/bottom
+            if (ball.y + ball.radius > canvas.height || ball.y - ball.radius < 0) {
+                ball.dy = -ball.dy;
+            }
+        }
+
+        // Function to update the score display
+        function updateScore() {
+            playerScoreEl.textContent = playerScore;
+            computerScoreEl.textContent = computerScore;
+        }
+
+        // Reset ball position for the next play
+        function resetBall() {
+            ball.x = canvas.width * 0.95;
+            ball.y = (Math.random() * (canvas.height - 20)) + 10; // Random starting height
+            ball.dx = -ball.speed;
+            ball.dy = (Math.random() - 0.5) * 1.5; // Small random vertical velocity
+            batSwingState = 'ready';
+            batAngle = 0;
+            isGamePaused = false;
+            messageBox.textContent = "Click or tap to swing the bat!";
+        }
+
+        // Handle bat swing animation
+        function swingBat() {
+            if (batSwingState !== 'ready') return;
+            batSwingState = 'swinging';
+            let swingStart = performance.now();
+            
+            function animateSwing(timestamp) {
+                let elapsed = timestamp - swingStart;
+                let progress = elapsed / 200; // 200ms swing duration
+                
+                if (progress < 1) {
+                    batAngle = Math.sin(progress * Math.PI) * Math.PI / 4; // Swing motion
+                    requestAnimationFrame(animateSwing);
+                } else {
+                    batSwingState = 'recovering';
+                    swingStart = performance.now();
+                    animateRecovery(swingStart);
+                }
+            }
+
+            function animateRecovery(timestamp) {
+                let elapsed = timestamp - swingStart;
+                let progress = elapsed / 200; // 200ms recovery duration
+
+                if (progress < 1) {
+                    batAngle = (1 - progress) * (Math.PI / 4);
+                    requestAnimationFrame(animateRecovery);
+                } else {
+                    batAngle = 0;
+                    batSwingState = 'ready';
+                }
+            }
+            requestAnimationFrame(animateSwing);
+        }
+
+        // Main game loop
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Event listeners for user interaction
+        canvas.addEventListener('mousedown', (e) => {
+            // Check if the click is near the bat and trigger a swing
+            if (e.clientX < bat.x + bat.width + 50) {
+                 swingBat();
+            }
+        });
+        canvas.addEventListener('touchstart', (e) => {
+            // Same logic for mobile touch
+            e.preventDefault();
+            const touch = e.touches[0];
+            if (touch.clientX < bat.x + bat.width + 50) {
+                swingBat();
+            }
+        });
+
+        playAgainBtn.addEventListener('click', () => {
+            resetBall();
+        });
+
+        resetScoreBtn.addEventListener('click', () => {
+            playerScore = 0;
+            computerScore = 0;
+            updateScore();
+            resetBall();
+        });
+
+        // Start the game loop on window load
+        window.onload = function() {
+            gameLoop();
+            resetBall();
+        }
+    </script>
+
+</body>
+</html>
